@@ -1,0 +1,93 @@
+package com.example.robotremotecontrol
+
+import android.net.Uri
+import android.os.Bundle
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import com.example.robotremotecontrol.control.JoystickView
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import okhttp3.*
+import okio.ByteString
+import java.util.concurrent.TimeUnit
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var joystick: JoystickView
+    private lateinit var playerView: PlayerView
+    private lateinit var player: ExoPlayer
+    private lateinit var webSocket: WebSocket
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        // 🔹 PlayerView для видео
+        playerView = findViewById(R.id.playerView)
+        initVideo("http://10.193.125.119:8081/stream") // <-- замените на IP вашего ПК
+
+        // 🔹 Джойстик
+        joystick = findViewById(R.id.joystick)
+        joystick.listener = { x, y ->
+            val message = "{\"x\":%.2f,\"y\":%.2f}".format(x, y)
+            webSocket.send(message)
+        }
+
+        // 🔹 WebSocket
+        initWebSocket("http://10.193.125.119:8080") // <-- замените на IP вашего ПК
+    }
+
+    // Инициализация ExoPlayer для MJPEG потока
+    private fun initVideo(streamUrl: String) {
+        player = ExoPlayer.Builder(this).build()
+        playerView.player = player
+
+        val mediaItem = MediaItem.fromUri(Uri.parse(streamUrl))
+        player.setMediaItem(mediaItem)
+        player.prepare()
+        player.play()
+    }
+
+    // Инициализация WebSocket
+    private fun initWebSocket(url: String) {
+        val client = OkHttpClient.Builder()
+            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .build()
+
+        val request = Request.Builder().url(url).build()
+
+        webSocket = client.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(ws: WebSocket, response: Response) {
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "Connected to server", Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            override fun onMessage(ws: WebSocket, text: String) {
+                println("Server: $text")
+            }
+
+            override fun onMessage(ws: WebSocket, bytes: ByteString) {}
+
+            override fun onClosing(ws: WebSocket, code: Int, reason: String) {
+                ws.close(1000, null)
+            }
+
+            override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
+                t.printStackTrace()
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "WebSocket error: ${t.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        })
+
+        client.dispatcher.executorService.shutdown()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        webSocket.close(1000, "App destroyed")
+        player.release()
+    }
+}

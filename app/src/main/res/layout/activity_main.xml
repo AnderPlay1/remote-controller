@@ -1,0 +1,69 @@
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- Video Player -->
+
+    <!-- Controls -->
+
+    <androidx.media3.ui.PlayerView
+        android:id="@+id/playerView"
+        android:layout_width="match_parent"
+        android:layout_height="205dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="213dp"
+        android:layout_weight="1"
+        android:orientation="horizontal">
+
+        <!-- Joystick -->
+
+        <Button
+            android:id="@+id/btnEstop"
+            android:layout_width="115dp"
+            android:layout_height="80dp"
+            android:background="#FF0000"
+            android:text="@string/stop"
+            android:textColor="#FFFFFF"
+            android:textSize="24sp" />
+
+        <!-- Arm buttons -->
+        <com.example.robotremotecontrol.control.JoystickView
+            android:id="@+id/joystick"
+            android:layout_width="28dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <Button
+                android:id="@+id/btnUp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/arm_up" />
+
+            <Button
+                android:id="@+id/btnDown"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/arm_down" />
+
+            <Button
+                android:id="@+id/btnGrip"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/grip" />
+
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- E-STOP -->
+
+</LinearLayout>

@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">RobotRemoteControl</string>
+    <string name="stop">STOP</string>
+    <string name="arm_up">ARM UP</string>
+    <string name="arm_down">ARM DOWN</string>
+    <string name="grip">GRIP</string>
+</resources>
