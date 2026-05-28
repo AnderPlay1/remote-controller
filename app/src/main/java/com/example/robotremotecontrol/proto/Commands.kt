@@ -6,8 +6,8 @@ object Commands {
     fun drive(x: Double, y: Double, seq: Long, tsMs: Long): String =
         JSONObject()
             .put("type", "drive")
-            .put("x", x)
-            .put("y", y)
+            .put("x", y)
+            .put("y", x)
             .put("seq", seq)
             .put("ts_ms", tsMs)
             .toString()

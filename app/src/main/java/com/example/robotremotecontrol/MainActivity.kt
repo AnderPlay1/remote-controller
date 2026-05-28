@@ -2,27 +2,25 @@ package com.example.robotremotecontrol
 
 import android.net.Uri
 import android.os.Bundle
-import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
-import androidx.media3.common.MediaItem
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.PlayerView
 import com.example.robotremotecontrol.control.JoystickView
 import com.example.robotremotecontrol.net.UdpClient
 import com.example.robotremotecontrol.proto.Commands
+import org.videolan.libvlc.LibVLC
+import org.videolan.libvlc.Media
+import org.videolan.libvlc.MediaPlayer
+import org.videolan.libvlc.util.VLCVideoLayout
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
-import androidx.media3.exoplayer.rtsp.RtspMediaSource
-import androidx.media3.exoplayer.source.MediaSource
 
 class MainActivity : AppCompatActivity() {
-
     private lateinit var joystick: JoystickView
-    private lateinit var playerView: PlayerView
-    private lateinit var player: ExoPlayer
+    private lateinit var vlcVideoLayout: VLCVideoLayout
+
+    private lateinit var libVLC: LibVLC
+    private lateinit var mediaPlayer: MediaPlayer
 
     // Raspberry defaults
     private val robotIp = "10.42.0.1"
@@ -34,69 +32,104 @@ class MainActivity : AppCompatActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private val seq = AtomicLong(1)
 
-    // DRIVE loop (30 Hz)
+    // DRIVE loop, about 30 Hz
     @Volatile private var targetV = 0.0
     @Volatile private var targetW = 0.0
+
     private lateinit var driveLoop: ScheduledExecutorService
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        playerView = findViewById(R.id.playerView)
+        vlcVideoLayout = findViewById(R.id.vlcVideoLayout)
         joystick = findViewById(R.id.joystick)
 
         initVideo(rtspUrl)
         startDriveLoop()
 
+        // JoystickView gives x = left/right, y = forward/back.
+        // Gateway expects v = forward/back, w = turn.
         joystick.listener = { x, y ->
-            targetV = x.toDouble()
-            targetW = y.toDouble()
+            targetV = y.toDouble()
+            targetW = x.toDouble()
         }
     }
 
-    @OptIn(UnstableApi::class)
     private fun initVideo(streamUrl: String) {
-        // RTSP source напрямую (без DefaultMediaSourceFactory.setRtspMediaSourceFactory)
-        val rtspSource: MediaSource = RtspMediaSource.Factory()
-            .setForceUseRtpTcp(true)   // важно: меньше артефактов/дропов
-            .createMediaSource(MediaItem.fromUri(Uri.parse(streamUrl)))
+        val options = arrayListOf(
+            "--rtsp-tcp",
+            "--network-caching=150",
+            "--clock-jitter=0",
+            "--drop-late-frames",
+            "--skip-frames"
+        )
 
-        player = ExoPlayer.Builder(this).build()
-        playerView.player = player
+        libVLC = LibVLC(this, options)
+        mediaPlayer = MediaPlayer(libVLC)
 
-        player.setMediaSource(rtspSource)
-        player.prepare()
-        player.play()
+        mediaPlayer.attachViews(vlcVideoLayout, null, false, false)
+
+        val media = Media(libVLC, Uri.parse(streamUrl)).apply {
+            // Software decode is safer here because ExoPlayer/MediaCodec showed green frames.
+            // For 640x480 this should be fine. If CPU is too high, try true instead.
+            setHWDecoderEnabled(false, false)
+            addOption(":rtsp-tcp")
+            addOption(":network-caching=150")
+        }
+
+        mediaPlayer.media = media
+        media.release()
+
+        mediaPlayer.play()
     }
 
     private fun startDriveLoop() {
         driveLoop = Executors.newSingleThreadScheduledExecutor()
         driveLoop.scheduleWithFixedDelay({
-            val x = targetV
-            val y = targetW
+            val v = targetV
+            val w = targetW
             val s = seq.getAndIncrement()
             val ts = System.currentTimeMillis()
-            val json = Commands.drive(x, y, s, ts)
-            io.execute { udp.sendUtf8(json) }
-        }, 0, 33, TimeUnit.MILLISECONDS) // ~30 Hz
+            val json = Commands.drive(v, w, s, ts)
+
+            io.execute {
+                udp.sendUtf8(json)
+            }
+        }, 0, 33, TimeUnit.MILLISECONDS)
     }
 
     private fun sendStopOnce() {
         val s = seq.getAndIncrement()
         val ts = System.currentTimeMillis()
         val json = Commands.drive(0.0, 0.0, s, ts)
-        io.execute { udp.sendUtf8(json) }
+
+        io.execute {
+            udp.sendUtf8(json)
+        }
     }
 
-
     override fun onDestroy() {
-        // На выходе — стоп (безопасно)
         sendStopOnce()
 
-        try { driveLoop.shutdownNow() } catch (_: Throwable) {}
-        try { io.shutdown() } catch (_: Throwable) {}
-        try { player.release() } catch (_: Throwable) {}
+        try {
+            driveLoop.shutdownNow()
+        } catch (_: Throwable) {}
+
+        try {
+            io.shutdown()
+        } catch (_: Throwable) {}
+
+        try {
+            mediaPlayer.stop()
+            mediaPlayer.detachViews()
+            mediaPlayer.release()
+            libVLC.release()
+        } catch (_: Throwable) {}
+
+        try {
+            udp.close()
+        } catch (_: Throwable) {}
 
         super.onDestroy()
     }

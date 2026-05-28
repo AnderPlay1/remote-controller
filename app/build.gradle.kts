@@ -37,10 +37,8 @@ android {
     }
 }
 
-dependencies {
-    
-    implementation("androidx.media3:media3-exoplayer-rtsp:1.2.1")
-implementation(libs.androidx.core.ktx)
+dependencies { implementation("org.videolan.android:libvlc-all:3.7.0")
+    implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
     implementation(libs.androidx.activity)
@@ -53,9 +51,5 @@ implementation(libs.androidx.core.ktx)
 
     implementation(libs.okhttp)
     implementation(libs.gson)
-
-    implementation(libs.androidx.media3.exoplayer)
-    implementation(libs.androidx.media3.exoplayer.rtsp)
-    implementation(libs.androidx.media3.ui)
 
 }
